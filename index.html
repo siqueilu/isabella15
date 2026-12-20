@@ -6,7 +6,7 @@
 <title>Isabella, 15 anos – Noite Estrelada</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Karla:wght@300;400;500&family=Yellowtail&family=Great+Vibes&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@300;400;500&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
 :root{
   --night:#0E2257;
@@ -19,8 +19,8 @@
   --ink:#EAF0FA;
   --mist:#9FB1D1;
   --line:rgba(159,177,209,.28);
-  --serif:Fraunces,Georgia,serif;
-  --script:Yellowtail,"Brush Script MT",cursive;
+  --serif:"Playfair Display",Georgia,serif;
+  --script:"Pinyon Script","Brush Script MT",cursive;
   --sans:Karla,"Helvetica Neue",Arial,sans-serif;
   color-scheme:dark;
   box-sizing:border-box;
@@ -133,13 +133,6 @@ dl.facts dd{margin:0}
 footer{padding:48px 24px 64px;border-top:1px solid var(--line);color:var(--mist);text-align:center;font-size:15px}
 
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero .nm{animation:none}}
-/* ---------- opções de letra ---------- */
-html.fonte-a{--script:"Great Vibes","Brush Script MT",cursive;--serif:"Cormorant Garamond",Georgia,serif}
-html.fonte-b{--script:"Pinyon Script","Brush Script MT",cursive;--serif:"Playfair Display",Georgia,serif}
-.fontpick{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:6px;padding:6px;background:rgba(8,18,46,.92);border:1px solid var(--star);border-radius:99px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:14px;max-width:calc(100vw - 20px)}
-.fontpick span{color:var(--mist);padding:0 6px 0 10px;white-space:nowrap}
-.fontpick button{background:none;border:0;color:var(--ink);padding:8px 14px;border-radius:99px;cursor:pointer;white-space:nowrap}
-.fontpick button[aria-pressed="true"]{background:var(--star);color:var(--deep);font-weight:500}
 
 /* ---------- céu animado ---------- */
 .gate{position:relative;overflow:hidden}
@@ -158,6 +151,7 @@ html.fonte-b{--script:"Pinyon Script","Brush Script MT",cursive;--serif:"Playfai
 @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @keyframes glow{0%,100%{filter:drop-shadow(0 0 10px rgba(242,193,78,.25))}50%{filter:drop-shadow(0 0 26px rgba(242,193,78,.6))}}
 .hero .nm,.gate .big{background:linear-gradient(110deg,var(--star) 35%,#fff8d8 50%,var(--star) 65%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.hero .nm,.gate .big{padding:.28em .18em .12em;margin:-.28em -.18em -.12em}
 .hero .nm{animation:rise 1.2s cubic-bezier(.2,.7,.2,1) both,shimmer 7s linear 1.2s infinite,glow 4s ease-in-out infinite}
 .gate .big{animation:shimmer 7s linear infinite,glow 4s ease-in-out infinite}
 .hero .age,.hero .theme,.hero .when,.hero .count{animation:rise 1.2s cubic-bezier(.2,.7,.2,1) both}
@@ -467,7 +461,6 @@ function enter(s){
     $("#presenca").hidden=true;
     $("#painel").hidden=false;
     var nav=$("#nav-presenca");nav.textContent="Painel";nav.setAttribute("href","#painel");
-    showFontPick(true);
     renderAdmin();
     loadRemote();
     clearInterval(pollTimer);
@@ -483,7 +476,6 @@ function enter(s){
 }
 function logout(){
   clearInterval(pollTimer);
-  showFontPick(/[?&]fontes/.test(location.search));
   store.del("conv_session");
   session=null;me=null;
   $("#site").hidden=true;
@@ -706,27 +698,6 @@ function makeSky(host,n,sparks){
 makeSky($("#gate"),70,6);
 makeSky($("#inicio"),90,8);
 makeSky($("#convite"),40,3);
-
-/* ---------- prévia das letras (só organizador ou ?fontes) ---------- */
-var FONTES=[["","Atual"],["fonte-a","Opção A"],["fonte-b","Opção B"]];
-function applyFont(c){
-  document.documentElement.classList.remove("fonte-a","fonte-b");
-  if(c)document.documentElement.classList.add(c);
-  store.set("conv_fonte",c);
-  var fp=$("#fontpick");
-  if(fp)Array.prototype.forEach.call(fp.querySelectorAll("button"),function(b){b.setAttribute("aria-pressed",b.getAttribute("data-c")===c)});
-}
-function showFontPick(on){
-  var fp=$("#fontpick");
-  if(!on){if(fp)fp.remove();document.documentElement.classList.remove("fonte-a","fonte-b");return}
-  if(!fp){
-    fp=el("div",{"class":"fontpick",id:"fontpick",role:"group","aria-label":"Testar letras"},[el("span",{text:"Letra:"})]);
-    FONTES.forEach(function(f){fp.appendChild(el("button",{type:"button","data-c":f[0],text:f[1],onclick:function(){applyFont(f[0])}}))});
-    document.body.appendChild(fp);
-  }
-  applyFont(store.get("conv_fonte")||"");
-}
-if(/[?&]fontes/.test(location.search))showFontPick(true);
 
 /* ---------- restaurar sessão ---------- */
 (function(){
