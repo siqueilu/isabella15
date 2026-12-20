@@ -38,7 +38,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tag{display:inline-block;padding:3px 12px;border-radius:999px;font-size:14px;border:1px solid var(--line);color:var(--mist);white-space:nowrap}
 .tag.sim{border-color:var(--sky);color:var(--sky)}
 .tag.nao{border-color:#e48b8b;color:#e48b8b}
-.when-small{display:block;font-size:13px;color:var(--mist)}
+.when-small{display:block;font-family:var(--sans);font-size:13px;color:var(--mist)}
+.sub-h{font:400 clamp(30px,7vw,44px)/1.1 var(--serif);color:var(--moon);margin:56px 0 14px}
+.inv-who{font:400 14px/1.4 var(--sans);color:var(--mist);display:block;margin-top:2px}
+.btn.sm{padding:9px 18px;font-size:15px}
 .sync{font-size:14px;color:var(--mist);text-align:center;margin-top:6px}
 a{color:inherit}
 button,input{font:inherit;color:inherit}
@@ -197,6 +200,7 @@ footer{padding:48px 24px 64px;border-top:1px solid var(--line);color:var(--mist)
       <a href="#convite">Convite</a>
       <a href="#traje">Traje</a>
       <a href="#presenca" id="nav-presenca">Confirmar presença</a>
+      <a href="#convites" id="nav-conv" hidden>Enviar convites</a>
       <button type="button" class="out" id="logout">Sair</button>
     </nav>
   </header>
@@ -277,6 +281,11 @@ footer{padding:48px 24px 64px;border-top:1px solid var(--line);color:var(--mist)
           <button type="button" class="btn ghost" id="copy-pend">Copiar lista de quem falta</button>
         </div>
         <p class="note" id="copy-note" aria-live="polite"></p>
+
+        <h3 class="sub-h" id="convites">Enviar convites</h3>
+        <p class="prose">Toque em <b>Convidar</b> para abrir o WhatsApp com a mensagem pronta para quem representa cada família. Se o número não estiver cadastrado, o WhatsApp pede para você escolher o contato.</p>
+        <p class="sync" id="inv-count"></p>
+        <div id="invite-list"></div>
       </div>
     </section>
   </main>
@@ -300,8 +309,15 @@ var CONFIG = {
   local: "Buffet Espaço Europa Garden",
   endereco: "Rua da Verdade, 216 – Vila Harmonia, Guarulhos – SP, 07061-052",
   mapaBusca: "Rua da Verdade, 216, Vila Harmonia, Guarulhos - SP, 07061-052",  // usado no Maps e no Waze
+  siteUrl: "https://siqueilu.github.io/isabella15/",  // link do convite enviado no WhatsApp
   traje: "O dress code da noite é preto. Pedimos que todos os convidados usem trajes pretos."
 };
+
+/* Quem recebe o convite em cada família (se não for o primeiro da lista do grupo). */
+var REPRESENTANTE = { f18: "Letícia Alexia Bispo" };
+/* WhatsApp de cada representante: nome completo -> número com 55 + DDD, só dígitos.
+   Ex.: "Elaine Pereira": "5511999999999". Sem número, o WhatsApp pede para escolher o contato. */
+var TELEFONES = {};
 
 /* g = identificador do grupo (família). Quem entra responde por todo o grupo. */
 var GUESTS = [
@@ -463,6 +479,8 @@ function enter(s){
     var nav=$("#nav-presenca");nav.textContent="Painel";nav.setAttribute("href","#painel");
     renderAdmin();
     loadRemote();
+    renderInvites();
+    $("#nav-conv").hidden=false;
     clearInterval(pollTimer);
     pollTimer=setInterval(loadRemote,30000);
   }else{
@@ -475,6 +493,7 @@ function enter(s){
   tick();
 }
 function logout(){
+  $("#nav-conv").hidden=true;
   clearInterval(pollTimer);
   store.del("conv_session");
   session=null;me=null;
@@ -645,6 +664,56 @@ function renderAdmin(){
     box.appendChild(el("div",{"class":"row"},[nm,el("span",{"class":"tag "+cur,text:label})]));
   });
 }
+/* ---------- enviar convites pelo WhatsApp ---------- */
+function families(){
+  var order=[],by={};
+  GUESTS.forEach(function(g){if(!by[g.g]){by[g.g]=[];order.push(g.g)}by[g.g].push(g)});
+  return order.map(function(id){
+    var m=by[id],rep=m[0];
+    if(REPRESENTANTE[id])rep=m.filter(function(x){return x.n===REPRESENTANTE[id]})[0]||rep;
+    return{id:id,rep:rep,members:m};
+  });
+}
+function inviteText(f){
+  var first=f.rep.n.split(" ")[0],fam=f.members.length>1;
+  var when=[CONFIG.dataTexto,CONFIG.horaTexto?"às "+CONFIG.horaTexto:""].filter(Boolean).join(", ");
+  return [
+    "Olá, "+first+"! ✨",
+    "",
+    "Quero muito "+(fam?"você e sua família":"você")+" comigo para participar de uma noite muito especial: meus 15 anos, numa Noite Estrelada! 🌙",
+    "",
+    "📅 "+when,
+    CONFIG.local?"📍 "+CONFIG.local+(CONFIG.endereco?" – "+CONFIG.endereco:""):"",
+    "",
+    "Abra o convite e confirme sua presença"+(fam?" e a da sua família":"")+":",
+    CONFIG.siteUrl,
+    "",
+    "Nome: "+f.rep.n,
+    "Senha: "+CONFIG.senhaConvidados,
+    "",
+    "Com carinho,",
+    "Isabella"
+  ].filter(function(l,i,a){return !(l===""&&a[i-1]==="")}).join("\n");
+}
+function renderInvites(){
+  var sent=store.get("conv_enviados")||{},box=$("#invite-list");box.innerHTML="";
+  var fams=families(),n=0;
+  fams.forEach(function(f){
+    var when=sent[f.id];if(when)n++;
+    var tel=TELEFONES[f.rep.n];
+    var url=(tel?"https://wa.me/"+tel:"https://wa.me/")+"?text="+encodeURIComponent(inviteText(f));
+    var first=f.rep.n.split(" ")[0];
+    var title=f.members.length>1?first+" e Família":first;
+    var nm=el("div",{"class":"nm"},[document.createTextNode(title),
+      el("span",{"class":"inv-who",text:f.members.length>1?f.members.length+" pessoas · entra como "+f.rep.n:"entra como "+f.rep.n})]);
+    if(when)nm.appendChild(el("span",{"class":"when-small ok",text:"Convite enviado em "+new Date(when).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}));
+    var a=el("a",{"class":when?"btn ghost sm":"btn sm",href:url,target:"_blank",rel:"noopener",text:when?"Enviar de novo":"Convidar"});
+    a.onclick=function(){var m=store.get("conv_enviados")||{};m[f.id]=Date.now();store.set("conv_enviados",m);setTimeout(renderInvites,300)};
+    box.appendChild(el("div",{"class":"row"},[nm,a]));
+  });
+  $("#inv-count").textContent=n+" de "+fams.length+" convites enviados (registrado neste aparelho).";
+}
+
 $("#chips").addEventListener("click",function(ev){
   var b=ev.target.closest("button");if(!b)return;
   adminFilter=b.getAttribute("data-f");
