@@ -635,7 +635,7 @@ function saveRsvp(members){
 }
 
 /* ---------- painel do organizador ---------- */
-var adminFilter="todos",remote={},remoteErr=null,lastSync=null,pollTimer=null;
+var adminFilter="todos",remote={},remoteSent={},remoteErr=null,lastSync=null,pollTimer=null;
 function statusMap(){return remote}
 function stOf(st,g){return st[norm(g.n)]?st[norm(g.n)].s:"pend"}
 function loadRemote(){
@@ -644,7 +644,9 @@ function loadRemote(){
   fetch(u).then(function(r){return r.json()}).then(function(d){
     var m={};
     (d.respostas||[]).forEach(function(x){m[norm(x.nome)]={s:x.resposta,d:x.data}});
-    remote=m;remoteErr=null;lastSync=new Date();renderAdmin();
+    var c={};(d.convites||[]).forEach(function(x){c[x.familia]=Date.parse(x.data)||Date.now()});
+    remoteSent=c;
+    remote=m;remoteErr=null;lastSync=new Date();renderAdmin();renderInvites();
   }).catch(function(){remoteErr="net";renderAdmin()});
 }
 $("#refresh").onclick=loadRemote;
@@ -708,23 +710,37 @@ function inviteText(f){
     "Isabella"
   ].filter(function(l,i,a){return !(l===""&&a[i-1]==="")}).join("\n");
 }
+function markSent(f){
+  var m=store.get("conv_enviados")||{};m[f.id]=Date.now();store.set("conv_enviados",m);
+  remoteSent[f.id]=Date.now();
+  setTimeout(renderInvites,300);
+  if(CONFIG.planilhaUrl){
+    var body=JSON.stringify({tipo:"convite",familia:f.id,representante:f.rep.n});
+    try{if(navigator.sendBeacon&&navigator.sendBeacon(CONFIG.planilhaUrl,new Blob([body],{type:"text/plain"})))return}catch(e){}
+    fetch(CONFIG.planilhaUrl,{method:"POST",body:body,keepalive:true}).catch(function(){});
+  }
+}
 function renderInvites(){
-  var sent=store.get("conv_enviados")||{},box=$("#invite-list");box.innerHTML="";
+  var local=store.get("conv_enviados")||{},box=$("#invite-list");box.innerHTML="";
   var fams=families(),n=0;
   fams.forEach(function(f){
-    var when=sent[f.id];if(when)n++;
+    var when=remoteSent[f.id]||local[f.id];
+    var answered=f.members.some(function(x){return remote[norm(x.n)]});
+    if(when||answered)n++;
     var tel=TELEFONES[f.rep.n];
     var url=(tel?"https://wa.me/"+tel:"https://wa.me/")+"?text="+encodeURIComponent(inviteText(f));
     var first=f.rep.n.split(" ")[0];
     var title=f.members.length>1?first+" e Família":first;
     var nm=el("div",{"class":"nm"},[document.createTextNode(title),
       el("span",{"class":"inv-who",text:f.members.length>1?f.members.length+" pessoas · entra como "+f.rep.n:"entra como "+f.rep.n})]);
-    if(when)nm.appendChild(el("span",{"class":"when-small ok",text:"Convite enviado em "+new Date(when).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}));
-    var a=el("a",{"class":when?"btn ghost sm":"btn sm",href:url,target:"_blank",rel:"noopener",text:when?"Enviar de novo":"Convidar"});
-    a.onclick=function(){var m=store.get("conv_enviados")||{};m[f.id]=Date.now();store.set("conv_enviados",m);setTimeout(renderInvites,300)};
+    if(answered)nm.appendChild(el("span",{"class":"when-small ok",text:"✓ Já respondeu a confirmação"}));
+    else if(when)nm.appendChild(el("span",{"class":"when-small ok",text:"Convite enviado em "+new Date(when).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}));
+    var done=when||answered;
+    var a=el("a",{"class":done?"btn ghost sm":"btn sm",href:url,target:"_blank",rel:"noopener",text:done?"Enviar de novo":"Convidar"});
+    a.onclick=function(){markSent(f)};
     box.appendChild(el("div",{"class":"row"},[nm,a]));
   });
-  $("#inv-count").textContent=n+" de "+fams.length+" convites enviados (registrado neste aparelho).";
+  $("#inv-count").textContent=n+" de "+fams.length+" famílias já convidadas.";
 }
 
 $("#chips").addEventListener("click",function(ev){
